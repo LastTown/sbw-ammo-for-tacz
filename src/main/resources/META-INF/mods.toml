@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="sbwammo"
+version="${file.jarVersion}"
+displayName="SBW Ammo for TACZ"
+description='''Lets TACZ guns use Superb Warfare ammo.'''
+
+[[dependencies.sbwammo]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.sbwammo]]
+modId="tacz"
+mandatory=true
+versionRange="[1.0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.sbwammo]]
+modId="superbwarfare"
+mandatory=true
+versionRange="[0.8,)"
+ordering="AFTER"
+side="BOTH"
