@@ -20,8 +20,10 @@ a `*_ammo_box` or the generic `superbwarfare:ammo_box` can simply shoot. SBW's o
 when it is not empty.
 
 When a reload stays on TACZ ammo, the action bar says why: the gun is not mapped, or the SBW reserve, ammo
-items and ammo boxes are empty for that type. The gun's tooltip and the ammo HUD (`SBW <TYPE> <rounds>`)
-show how many SBW rounds the held gun can use, since TACZ's own counters only count TACZ ammo items.
+items and ammo boxes are empty for that type.
+
+TACZ's own spare ammo counter, the number drawn right of the magazine count, shows the SBW rounds the held
+gun can use instead of only counting TACZ ammo items. No overlay of this mod is drawn.
 
 ## Mapping (TACZ gun -> SBW type)
 
