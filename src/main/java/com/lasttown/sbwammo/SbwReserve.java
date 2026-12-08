@@ -1,0 +1,108 @@
+package com.lasttown.sbwammo;
+
+import com.lasttown.sbwammo.AmmoMapping.SbwType;
+import com.mojang.logging.LogUtils;
+import net.minecraft.world.entity.player.Player;
+import org.slf4j.Logger;
+
+import javax.annotation.Nullable;
+import java.lang.reflect.Method;
+import java.util.EnumMap;
+import java.util.Map;
+
+/**
+ * Reads and spends Superb Warfare's per-player ammo reserve (the {@code superbwarfare:player_variables}
+ * capability, exposed as {@code com.atsuishio.superbwarfare.data.gun.Ammo#get/set(Player, int)}).
+ * <p>
+ * Reached through reflection for the same reason as TACZ (no maven artifact to compile against).
+ */
+public final class SbwReserve {
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    private static final Map<SbwType, Object> CONSTANTS = new EnumMap<>(SbwType.class);
+
+    private static boolean available;
+    private static boolean failureLogged;
+    private static Method getPlayerAmmo;
+    private static Method setPlayerAmmo;
+
+    private SbwReserve() {}
+
+    public static void load() {
+        try {
+            Class<?> ammoClass = Class.forName("com.atsuishio.superbwarfare.data.gun.Ammo");
+            for (Object constant : ammoClass.getEnumConstants()) {
+                if (constant instanceof Enum<?> value) {
+                    SbwType type = SbwType.byName(value.name());
+                    if (type != null) {
+                        CONSTANTS.put(type, constant);
+                    }
+                }
+            }
+            getPlayerAmmo = ammoClass.getMethod("get", Player.class);
+            setPlayerAmmo = ammoClass.getMethod("set", Player.class, int.class);
+            available = !CONSTANTS.isEmpty();
+            if (!available) {
+                LOGGER.error("SBW Ammo for TACZ found no Superb Warfare ammo types");
+            }
+        } catch (ReflectiveOperationException e) {
+            available = false;
+            LOGGER.error("SBW Ammo for TACZ could not read Superb Warfare's ammo reserve (0.8.x is required)", e);
+        }
+    }
+
+    /**
+     * @return how many rounds of that type the player has in reserve, 0 when unknown
+     */
+    public static int peek(Player player, SbwType type) {
+        Object constant = CONSTANTS.get(type);
+        if (!available || constant == null) {
+            return 0;
+        }
+        try {
+            Object count = getPlayerAmmo.invoke(constant, player);
+            return count instanceof Integer value ? Math.max(value, 0) : 0;
+        } catch (ReflectiveOperationException e) {
+            logFailure(e);
+            return 0;
+        }
+    }
+
+    /**
+     * Spends up to {@code amount} rounds from the reserve.
+     *
+     * @return how many rounds were actually spent
+     */
+    public static int take(Player player, SbwType type, int amount) {
+        if (amount <= 0 || player.level().isClientSide()) {
+            return 0;
+        }
+        Object constant = CONSTANTS.get(type);
+        if (!available || constant == null) {
+            return 0;
+        }
+        int current = peek(player, type);
+        int taken = Math.min(current, amount);
+        if (taken <= 0) {
+            return 0;
+        }
+        try {
+            Object accepted = setPlayerAmmo.invoke(constant, player, current - taken);
+            // set() refuses a count above the configured limit and returns false
+            if (accepted instanceof Boolean ok && !ok) {
+                return 0;
+            }
+            return taken;
+        } catch (ReflectiveOperationException e) {
+            logFailure(e);
+            return 0;
+        }
+    }
+
+    private static void logFailure(ReflectiveOperationException e) {
+        if (!failureLogged) {
+            failureLogged = true;
+            LOGGER.error("SBW Ammo for TACZ failed to use Superb Warfare's ammo reserve", e);
+        }
+    }
+}

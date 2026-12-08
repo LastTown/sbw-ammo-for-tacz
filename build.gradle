@@ -18,13 +18,23 @@ minecraft {
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
-repositories {
-    maven { url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } }
-}
-
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
-    // TODO: add compileOnly deps for TACZ and Superb Warfare (curse.maven:<slug>-<projectId>:<fileId>)
+    // TACZ and Superb Warfare are reached by reflection at runtime (no maven artifact to compile against),
+    // so the mixins need nothing but Forge on the compile classpath.
 }
 
-tasks.named('jar') { archiveBaseName = 'sbw-ammo-for-tacz' }
+tasks.named('jar') {
+    archiveBaseName = 'sbw-ammo-for-tacz'
+    manifest {
+        attributes([
+                'Implementation-Title'  : 'SBW Ammo for TACZ',
+                'Implementation-Version': mod_version,
+                'MixinConfigs'          : 'sbwammo.mixins.json'
+        ])
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

@@ -6,7 +6,10 @@ license="MIT"
 modId="sbwammo"
 version="${file.jarVersion}"
 displayName="SBW Ammo for TACZ"
-description='''Lets TACZ guns use Superb Warfare ammo.'''
+description='''Lets TACZ guns reload and fire with Superb Warfare ammo reserves.'''
+
+[[mixins]]
+config="sbwammo.mixins.json"
 
 [[dependencies.sbwammo]]
 modId="forge"
