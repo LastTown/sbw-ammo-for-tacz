@@ -7,6 +7,9 @@
     "AbstractGunItemMixin",
     "ModernKineticGunScriptAPIMixin"
   ],
+  "client": [
+    "GunHudOverlayMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

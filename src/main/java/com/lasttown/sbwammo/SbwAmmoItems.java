@@ -4,6 +4,7 @@ import com.lasttown.sbwammo.AmmoMapping.SbwType;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -13,7 +14,10 @@ import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -107,8 +111,67 @@ public final class SbwAmmoItems {
         return Math.min(spent[0], rounds);
     }
 
+    /**
+     * @return the rounds the player carries in ammo items of that type, generic ammo boxes left out
+     */
+    public static int itemCount(Player player, SbwType type) {
+        return player.getCapability(ForgeCapabilities.ITEM_HANDLER).map(handler -> {
+            int total = 0;
+            for (int slot = 0; slot < handler.getSlots(); slot++) {
+                ItemStack stack = handler.getStackInSlot(slot);
+                if (!isStoredAmmoBox(stack) && isOfType(stack, type)) {
+                    total += roundsPerItem(stack) * stack.getCount();
+                }
+            }
+            return total;
+        }).orElse(0);
+    }
+
+    /**
+     * @return the rounds the player carries in generic ammo boxes, for that type
+     */
+    public static int boxCount(Player player, SbwType type) {
+        return player.getCapability(ForgeCapabilities.ITEM_HANDLER).map(handler -> {
+            int total = 0;
+            for (int slot = 0; slot < handler.getSlots(); slot++) {
+                ItemStack stack = handler.getStackInSlot(slot);
+                if (isStoredAmmoBox(stack)) {
+                    total += storedBoxRounds(stack, type);
+                }
+            }
+            return total;
+        }).orElse(0);
+    }
+
+    /**
+     * @return one line per SBW ammo item in the player's inventory, for {@code /sbwammo inventory}
+     */
+    public static List<String> describe(Player player) {
+        List<String> lines = new ArrayList<>();
+        player.getCapability(ForgeCapabilities.ITEM_HANDLER).ifPresent(handler -> {
+            for (int slot = 0; slot < handler.getSlots() && lines.size() < 10; slot++) {
+                ItemStack stack = handler.getStackInSlot(slot);
+                if (stack.isEmpty()) {
+                    continue;
+                }
+                if (isStoredAmmoBox(stack)) {
+                    CompoundTag tag = stack.getTag();
+                    lines.add("box " + idOf(stack) + " " + (tag == null ? "{}" : tag));
+                } else if (isOfType(stack, typeOf(stack))) {
+                    lines.add(idOf(stack) + " x" + stack.getCount() + " -> " + typeOf(stack)
+                            + ", " + roundsPerItem(stack) + " rounds each");
+                }
+            }
+        });
+        return lines;
+    }
+
+    private static String idOf(ItemStack stack) {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+    }
+
     private static boolean isOfType(ItemStack stack, SbwType type) {
-        return !stack.isEmpty() && typeOf(stack) == type;
+        return !stack.isEmpty() && type != null && typeOf(stack) == type;
     }
 
     /**
@@ -123,28 +186,58 @@ public final class SbwAmmoItems {
         return id.equals(STORED_AMMO_BOX) || "AmmoBoxItem".equals(stack.getItem().getClass().getSimpleName());
     }
 
-    private static int storedBoxRounds(ItemStack box, SbwType type) {
+    /**
+     * @return the NBT key the box keeps rounds of that type under, or null when it holds none of them
+     */
+    @Nullable
+    private static String storedBoxKey(ItemStack box, SbwType type) {
         CompoundTag tag = box.getTag();
         if (tag == null) {
-            return 0;
+            return null;
         }
+        // "Type" is the selected ammo type, or "All" once the box was emptied.
         String selected = tag.getString("Type");
-        if (!selected.isEmpty() && !"All".equalsIgnoreCase(selected)
-                && !type.serializationName().equalsIgnoreCase(selected)) {
-            return 0;
+        if (!selected.isEmpty() && !"All".equalsIgnoreCase(selected) && !matchesTypeName(selected, type)) {
+            return null;
         }
-        return Math.max(0, tag.getInt(type.serializationName()));
+        if (tag.contains(type.serializationName(), Tag.TAG_INT)) {
+            return type.serializationName();
+        }
+        for (String key : tag.getAllKeys()) {
+            if (tag.getTagType(key) == Tag.TAG_INT && matchesTypeName(key, type)) {
+                return key;
+            }
+        }
+        return null;
+    }
+
+    private static int storedBoxRounds(ItemStack box, SbwType type) {
+        CompoundTag tag = box.getTag();
+        String key = storedBoxKey(box, type);
+        return tag == null || key == null ? 0 : Math.max(0, tag.getInt(key));
     }
 
     private static int consumeStoredBox(ItemStack box, SbwType type, int rounds) {
+        String key = storedBoxKey(box, type);
+        if (key == null) {
+            return 0;
+        }
         int available = storedBoxRounds(box, type);
         int take = Math.min(available, rounds);
         if (take <= 0) {
             return 0;
         }
         CompoundTag tag = box.getOrCreateTag();
-        tag.putInt(type.serializationName(), available - take);
+        tag.putInt(key, available - take);
         return take;
+    }
+
+    /**
+     * @return true when the value names that type: RifleAmmo, rifle_ammo, RIFLE and so on all match RIFLE
+     */
+    private static boolean matchesTypeName(String value, SbwType type) {
+        String normalized = value.toLowerCase(Locale.ROOT).replace("_", "").replace("ammo", "");
+        return normalized.equals(type.name().toLowerCase(Locale.ROOT));
     }
 
     @Nullable
