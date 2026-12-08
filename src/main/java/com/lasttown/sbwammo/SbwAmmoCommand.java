@@ -28,16 +28,23 @@ public final class SbwAmmoCommand {
             return 0;
         }
         ItemStack gun = player.getMainHandItem();
+        ResourceLocation gunId = gun.hasTag() ? ResourceLocation.tryParse(gun.getTag().getString("GunId")) : null;
+        String gunType = TaczGuns.gunTypeOf(gun);
         ResourceLocation ammoId = TaczGuns.ammoIdOf(gun);
-        SbwType type = ammoId == null ? null : AmmoMapping.sbwTypeFor(ammoId);
+        SbwType type = SbwAmmoHooks.sbwTypeForGun(gun);
 
         Component message;
-        if (ammoId == null) {
-            message = Component.literal("SBW Ammo: no TACZ gun in your main hand.");
+        if (gunId == null) {
+            message = Component.literal("SBW Ammo: no TACZ gun in your main hand."
+                    + " Hooks: TACZ " + ready(TaczGuns.isAvailable())
+                    + ", SBW reserve " + ready(SbwReserve.isAvailable())
+                    + ", SBW items " + ready(SbwAmmoItems.isAvailable()));
         } else if (type == null) {
-            message = Component.literal("SBW Ammo: " + ammoId + " is not mapped, this gun keeps TACZ ammo.");
+            message = Component.literal("SBW Ammo: " + gunId + " (type " + gunType + ", calibre " + ammoId
+                    + ") is not mapped, this gun keeps TACZ ammo.");
         } else {
-            message = Component.literal("SBW Ammo: " + ammoId + " -> " + type
+            message = Component.literal("SBW Ammo: " + gunId + " (type " + gunType + ", calibre " + ammoId
+                    + ") -> " + type
                     + ", reserve " + SbwReserve.peek(player, type)
                     + ", ammo items " + SbwAmmoItems.count(player, type)
                     + ", magazine " + TaczGuns.currentAmmo(gun) + "/"
@@ -45,5 +52,9 @@ public final class SbwAmmoCommand {
         }
         source.sendSuccess(() -> message, false);
         return 1;
+    }
+
+    private static String ready(boolean ready) {
+        return ready ? "ok" : "missing";
     }
 }

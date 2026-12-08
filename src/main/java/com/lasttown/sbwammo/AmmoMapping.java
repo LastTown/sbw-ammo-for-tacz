@@ -64,6 +64,25 @@ public final class AmmoMapping {
     private AmmoMapping() {}
 
     /**
+     * @param taczGunType the {@code type} of a TACZ gun index: pistol, rifle, smg, shotgun, sniper, mg...
+     * @return the SBW reserve that category uses, or null when it has no firearms equivalent
+     */
+    @Nullable
+    public static SbwType sbwTypeForGunType(@Nullable String taczGunType) {
+        if (taczGunType == null) {
+            return null;
+        }
+        return switch (taczGunType.toLowerCase(Locale.ROOT)) {
+            case "pistol", "smg" -> SbwType.HANDGUN;
+            case "rifle", "mg", "minigun" -> SbwType.RIFLE;
+            case "shotgun" -> SbwType.SHOTGUN;
+            case "sniper" -> SbwType.SNIPER;
+            case "heavy" -> SbwType.HEAVY;
+            default -> null;
+        };
+    }
+
+    /**
      * @param taczAmmoId the ammo id a TACZ gun declares (e.g. {@code tacz:556x45})
      * @return the SBW reserve that gun draws from, or null to leave the gun on TACZ ammo
      */

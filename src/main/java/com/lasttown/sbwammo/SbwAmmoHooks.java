@@ -62,18 +62,22 @@ public final class SbwAmmoHooks {
         int taken = SbwReserve.take(player, type, amount);
         int remaining = amount - taken;
         if (remaining > 0) {
-            // Ammo items are only items: move just enough of them into the reserve, then spend it.
-            SbwAmmoItems.convertToReserve(player, type, remaining);
-            taken += SbwReserve.take(player, type, remaining);
+            // Ammo items stay items: they are shrunk directly, no round goes through the reserve.
+            taken += SbwAmmoItems.spend(player, type, remaining);
         }
         return taken;
     }
 
     /**
-     * @return the SBW reserve this gun draws from, or null when the calibre is not mapped
+     * @return the SBW reserve this gun draws from, or null when the gun is not mapped
      */
     @Nullable
     public static SbwType sbwTypeForGun(ItemStack gun) {
+        // The gun's category is the surest source: calibres come from gun packs and may be anything.
+        SbwType type = AmmoMapping.sbwTypeForGunType(TaczGuns.gunTypeOf(gun));
+        if (type != null) {
+            return type;
+        }
         ResourceLocation ammoId = TaczGuns.ammoIdOf(gun);
         return ammoId == null ? null : AmmoMapping.sbwTypeFor(ammoId);
     }

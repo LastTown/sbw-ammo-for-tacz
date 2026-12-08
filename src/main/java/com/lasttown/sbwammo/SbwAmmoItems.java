@@ -13,11 +13,12 @@ import javax.annotation.Nullable;
 import java.lang.reflect.Method;
 
 /**
- * Superb Warfare's ammo items ({@code superbwarfare:rifle_ammo} and the like).
+ * Superb Warfare's ammo items ({@code superbwarfare:rifle_ammo} and the like), spent straight from the
+ * inventory.
  * <p>
- * SBW keeps a per-player reserve that these items fill when they are right-clicked; this class lets TACZ
- * spend the items directly, by moving them into the reserve as they are needed. Each item is worth
- * {@code AmmoSupplierItem#ammoToAdd} rounds (1 for a plain ammo item, 30 for a "*_ammo_box").
+ * SBW itself turns these items into reserve ammo when they are right-clicked; this class shrinks the stacks
+ * instead so a TACZ gun can use them, without going through the reserve. One item is worth
+ * {@code AmmoSupplierItem#ammoToAdd} rounds (1 for a plain ammo item, 30 for a {@code *_ammo_box}).
  */
 public final class SbwAmmoItems {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -30,16 +31,12 @@ public final class SbwAmmoItems {
     private SbwAmmoItems() {}
 
     public static void load() {
-        try {
-            Class<?> supplier = Class.forName("com.atsuishio.superbwarfare.item.ammo.AmmoSupplierItem");
-            getType = supplier.getMethod("getType");
-            getAmmoToAdd = supplier.getMethod("getAmmoToAdd");
-            available = true;
-        } catch (ReflectiveOperationException e) {
-            available = false;
-            LOGGER.warn("SBW Ammo for TACZ cannot read Superb Warfare's ammo items by type; "
-                    + "falling back on item ids", e);
-        }
+        Class<?> supplier = findClass("com.atsuishio.superbwarfare.item.ammo.AmmoSupplierItem");
+        getType = findMethod(supplier, "getType");
+        getAmmoToAdd = findMethod(supplier, "getAmmoToAdd");
+        available = supplier != null && getType != null && getAmmoToAdd != null;
+        LOGGER.info("SBW Ammo for TACZ: Superb Warfare ammo items ready={} (type {}, rounds {})",
+                available, ready(getType), ready(getAmmoToAdd));
     }
 
     public static boolean isAvailable() {
@@ -54,7 +51,7 @@ public final class SbwAmmoItems {
             int total = 0;
             for (int slot = 0; slot < handler.getSlots(); slot++) {
                 ItemStack stack = handler.getStackInSlot(slot);
-                if (typeOf(stack) == type) {
+                if (isOfType(stack, type)) {
                     total += roundsPerItem(stack) * stack.getCount();
                 }
             }
@@ -63,36 +60,41 @@ public final class SbwAmmoItems {
     }
 
     /**
-     * Moves ammo items into the player's SBW reserve until {@code rounds} rounds are covered, or nothing
-     * is left to convert. An item worth more than what is still needed simply puts its whole value in the
-     * reserve, so no round is lost.
+     * Shrinks ammo items until {@code rounds} rounds are covered. A stack worth more than what is still
+     * needed is spent whole and its extra rounds go to the reserve, so no round is lost.
+     *
+     * @return how many rounds were spent
      */
-    public static void convertToReserve(Player player, SbwType type, int rounds) {
+    public static int spend(Player player, SbwType type, int rounds) {
         if (rounds <= 0 || player.level().isClientSide()) {
-            return;
+            return 0;
         }
+        int[] spent = {0};
         player.getCapability(ForgeCapabilities.ITEM_HANDLER).ifPresent(handler -> {
-            int remaining = rounds;
-            for (int slot = 0; slot < handler.getSlots() && remaining > 0; slot++) {
+            for (int slot = 0; slot < handler.getSlots() && spent[0] < rounds; slot++) {
                 ItemStack stack = handler.getStackInSlot(slot);
-                if (typeOf(stack) != type) {
+                if (!isOfType(stack, type)) {
                     continue;
                 }
                 int perItem = roundsPerItem(stack);
                 if (perItem <= 0) {
                     continue;
                 }
-                int items = Math.min(stack.getCount(), (remaining + perItem - 1) / perItem);
-                for (int i = 0; i < items; i++) {
-                    // give() refuses when the reserve is at its configured limit: stop, the item stays.
-                    if (!SbwReserve.give(player, type, perItem)) {
-                        return;
-                    }
-                    handler.extractItem(slot, 1, false);
-                }
-                remaining -= items * perItem;
+                int items = Math.min(stack.getCount(), (rounds - spent[0] + perItem - 1) / perItem);
+                handler.extractItem(slot, items, false);
+                spent[0] += items * perItem;
             }
         });
+        int surplus = spent[0] - rounds;
+        if (surplus > 0 && !SbwReserve.give(player, type, surplus)) {
+            // The reserve cannot take the extra rounds; they are simply gone, like a half-used box.
+            spent[0] -= surplus;
+        }
+        return Math.min(spent[0], rounds);
+    }
+
+    private static boolean isOfType(ItemStack stack, SbwType type) {
+        return !stack.isEmpty() && typeOf(stack) == type;
     }
 
     @Nullable
@@ -121,31 +123,64 @@ public final class SbwAmmoItems {
                 logFailure(e);
             }
         }
-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return id.getPath().endsWith("_ammo_box") ? 30 : 1;
+        return isAmmoBox(stack) ? 30 : 1;
+    }
+
+    private static boolean isAmmoBox(ItemStack stack) {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().endsWith("_ammo_box");
     }
 
     /**
-     * Last resort when the item class could not be read: SBW's ammo items are named after their type.
+     * Last resort when the item class could not be read: SBW names its ammo items after their type.
      */
     @Nullable
     private static SbwType typeFromId(ItemStack stack) {
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        if (!ResourceLocation.DEFAULT_NAMESPACE.equals(id.getNamespace())
-                && !"superbwarfare".equals(id.getNamespace())) {
+        if (!"superbwarfare".equals(id.getNamespace())) {
             return null;
         }
         String path = id.getPath();
-        if (!path.endsWith("_ammo") && !path.endsWith("_ammo_box")) {
+        if (path.endsWith("_ammo_box")) {
+            return SbwType.byName(path.substring(0, path.length() - "_ammo_box".length()));
+        }
+        if (path.endsWith("_ammo")) {
+            return SbwType.byName(path.substring(0, path.length() - "_ammo".length()));
+        }
+        return null;
+    }
+
+    @Nullable
+    private static Class<?> findClass(String name) {
+        try {
+            return Class.forName(name);
+        } catch (ClassNotFoundException e) {
+            logFailure(e);
             return null;
         }
-        return SbwType.byName(path.replace("_ammo_box", "").replace("_ammo", ""));
+    }
+
+    @Nullable
+    private static Method findMethod(@Nullable Class<?> owner, String name) {
+        if (owner == null) {
+            return null;
+        }
+        try {
+            return owner.getMethod(name);
+        } catch (NoSuchMethodException e) {
+            logFailure(e);
+            return null;
+        }
+    }
+
+    private static String ready(@Nullable Object member) {
+        return member == null ? "missing" : "ok";
     }
 
     private static void logFailure(ReflectiveOperationException e) {
         if (!failureLogged) {
             failureLogged = true;
-            LOGGER.error("SBW Ammo for TACZ failed to read a Superb Warfare ammo item", e);
+            LOGGER.warn("SBW Ammo for TACZ cannot read a Superb Warfare ammo item by type; "
+                    + "falling back on item ids", e);
         }
     }
 }

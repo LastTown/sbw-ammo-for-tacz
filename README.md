@@ -18,22 +18,25 @@ ammo reserves.
 SBW ammo items are read straight from the inventory, so a player carrying `superbwarfare:rifle_ammo`
 (or a `*_ammo_box`) can simply shoot. SBW's own reserve is used first when it is not empty.
 
-## Mapping (TACZ calibre -> SBW type)
+## Mapping (TACZ gun -> SBW type)
 
-SBW has five reserves, so every TACZ calibre goes to one of them:
+The gun's own category drives the choice first (pistol and smg -> Handgun, rifle, mg and minigun ->
+Rifle, shotgun -> Shotgun, sniper -> Sniper), so a gun pack with unusual calibres still works. A gun
+whose category has no SBW equivalent falls back on its calibre:
 
-- Handgun -> `9mm`, `9x19`, `9x18`, `45acp`, `57x28`, `46x30`, `22lr`, `22wmr`, `357mag`, `50ae`
-- Rifle -> `556x45`, `545x39`, `762x39`, `762x51`, `58x42`
-- Shotgun -> `12g`
-- Sniper -> `338`, `30_06`, `762x54r`, `50bmg`
+- Handgun calibres -> `9mm`, `9x19`, `9x18`, `45acp`, `57x28`, `46x30`, `22lr`, `22wmr`, `357mag`, `50ae`
+- Rifle calibres -> `556x45`, `545x39`, `762x39`, `762x51`, `58x42`
+- Shotgun calibre -> `12g`
+- Sniper calibres -> `338`, `30_06`, `762x54r`, `50bmg`
 - Heavy -> not mapped by default
 
 Calibres outside the table fall back on keyword rules (a path containing `12g` or `shell` is a shotgun
 round, one containing `bmg`, `338`, `308` or `x54` a sniper round, and so on). Both tables live in
 `AmmoMapping.java`; the namespace of a calibre is ignored, so gun packs may use their own.
 
-In game, `/sbwammo ammo` prints the calibre of the held gun, the SBW type it maps to, the reserve count
-and the magazine count (permission level 2).
+In game, `/sbwammo ammo` prints the gun in hand, its category and calibre, the SBW type it maps to, the
+reserve count, the ammo items count and the magazine count. It also says whether the TACZ and SBW hooks
+loaded, which tells a mismatched modpack apart from a mapping mistake.
 
 ## How it hooks TACZ
 

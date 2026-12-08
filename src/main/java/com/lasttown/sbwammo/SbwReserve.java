@@ -46,15 +46,35 @@ public final class SbwReserve {
             }
             getPlayerAmmo = ammoClass.getMethod("get", Player.class);
             setPlayerAmmo = ammoClass.getMethod("set", Player.class, int.class);
-            addPlayerAmmo = ammoClass.getMethod("add", Player.class, int.class);
-            available = !CONSTANTS.isEmpty();
+            // Resolved on its own: losing add() must not stop get() and set() from working.
+            addPlayerAmmo = findAddMethod(ammoClass);
+            available = !CONSTANTS.isEmpty() && getPlayerAmmo != null && setPlayerAmmo != null;
+            LOGGER.info("SBW Ammo for TACZ: Superb Warfare reserve ready={} (ammo types {}, get {}, set {}, "
+                            + "add {})",
+                    available, CONSTANTS.size(), ready(getPlayerAmmo), ready(setPlayerAmmo),
+                    ready(addPlayerAmmo));
             if (!available) {
-                LOGGER.error("SBW Ammo for TACZ found no Superb Warfare ammo types");
+                LOGGER.error("SBW Ammo for TACZ could not read Superb Warfare's ammo reserve "
+                        + "(0.8.x is required)");
             }
         } catch (ReflectiveOperationException e) {
             available = false;
-            LOGGER.error("SBW Ammo for TACZ could not read Superb Warfare's ammo reserve (0.8.x is required)", e);
+            LOGGER.error("SBW Ammo for TACZ could not read Superb Warfare's ammo reserve "
+                    + "(0.8.x is required)", e);
         }
+    }
+
+    @Nullable
+    private static Method findAddMethod(Class<?> ammoClass) {
+        try {
+            return ammoClass.getMethod("add", Player.class, int.class);
+        } catch (NoSuchMethodException e) {
+            return null;
+        }
+    }
+
+    private static String ready(@Nullable Object member) {
+        return member == null ? "missing" : "ok";
     }
 
     /**
@@ -112,7 +132,8 @@ public final class SbwReserve {
      */
     public static boolean give(Player player, SbwType type, int amount) {
         Object constant = CONSTANTS.get(type);
-        if (!available || constant == null || amount <= 0 || player.level().isClientSide()) {
+        if (!available || constant == null || addPlayerAmmo == null || amount <= 0
+                || player.level().isClientSide()) {
             return false;
         }
         try {
