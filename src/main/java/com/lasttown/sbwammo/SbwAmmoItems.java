@@ -3,6 +3,7 @@ package com.lasttown.sbwammo;
 import com.lasttown.sbwammo.AmmoMapping.SbwType;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -25,6 +26,8 @@ import java.util.Map;
  */
 public final class SbwAmmoItems {
     private static final Logger LOGGER = LogUtils.getLogger();
+
+    private static final ResourceLocation STORED_AMMO_BOX = new ResourceLocation("superbwarfare", "ammo_box");
 
     // Methods are resolved on the item's own class one by one, so the receiver always matches.
     private static final Map<Item, Method> TYPE_METHODS = new HashMap<>();
@@ -56,7 +59,9 @@ public final class SbwAmmoItems {
             int total = 0;
             for (int slot = 0; slot < handler.getSlots(); slot++) {
                 ItemStack stack = handler.getStackInSlot(slot);
-                if (isOfType(stack, type)) {
+                if (isStoredAmmoBox(stack)) {
+                    total += storedBoxRounds(stack, type);
+                } else if (isOfType(stack, type)) {
                     total += roundsPerItem(stack) * stack.getCount();
                 }
             }
@@ -78,6 +83,10 @@ public final class SbwAmmoItems {
         player.getCapability(ForgeCapabilities.ITEM_HANDLER).ifPresent(handler -> {
             for (int slot = 0; slot < handler.getSlots() && spent[0] < rounds; slot++) {
                 ItemStack stack = handler.getStackInSlot(slot);
+                if (isStoredAmmoBox(stack)) {
+                    spent[0] += consumeStoredBox(stack, type, rounds - spent[0]);
+                    continue;
+                }
                 if (!isOfType(stack, type)) {
                     continue;
                 }
@@ -100,6 +109,42 @@ public final class SbwAmmoItems {
 
     private static boolean isOfType(ItemStack stack, SbwType type) {
         return !stack.isEmpty() && typeOf(stack) == type;
+    }
+
+    /**
+     * SBW's generic {@code superbwarfare:ammo_box} keeps rounds of every type in its own NBT instead of
+     * being right-clicked into the reserve.
+     */
+    private static boolean isStoredAmmoBox(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return id.equals(STORED_AMMO_BOX) || "AmmoBoxItem".equals(stack.getItem().getClass().getSimpleName());
+    }
+
+    private static int storedBoxRounds(ItemStack box, SbwType type) {
+        CompoundTag tag = box.getTag();
+        if (tag == null) {
+            return 0;
+        }
+        String selected = tag.getString("Type");
+        if (!selected.isEmpty() && !"All".equalsIgnoreCase(selected)
+                && !type.serializationName().equalsIgnoreCase(selected)) {
+            return 0;
+        }
+        return Math.max(0, tag.getInt(type.serializationName()));
+    }
+
+    private static int consumeStoredBox(ItemStack box, SbwType type, int rounds) {
+        int available = storedBoxRounds(box, type);
+        int take = Math.min(available, rounds);
+        if (take <= 0) {
+            return 0;
+        }
+        CompoundTag tag = box.getOrCreateTag();
+        tag.putInt(type.serializationName(), available - take);
+        return take;
     }
 
     @Nullable

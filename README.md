@@ -15,8 +15,12 @@ ammo reserves.
 - A calibre this mod does not know keeps TACZ's normal ammo: nothing is guessed.
 - Creative players keep free reloads and shots; their ammo is untouched.
 
-SBW ammo items are read straight from the inventory, so a player carrying `superbwarfare:rifle_ammo`
-(or a `*_ammo_box`) can simply shoot. SBW's own reserve is used first when it is not empty.
+SBW ammo items are read straight from the inventory, so a player carrying `superbwarfare:rifle_ammo`,
+a `*_ammo_box` or the generic `superbwarfare:ammo_box` can simply shoot. SBW's own reserve is used first
+when it is not empty.
+
+When a reload stays on TACZ ammo, the action bar says why: the gun is not mapped, or the SBW reserve, ammo
+items and ammo boxes are empty for that type.
 
 ## Mapping (TACZ gun -> SBW type)
 

@@ -26,6 +26,14 @@ public final class AmmoMapping {
             }
             return null;
         }
+
+        /**
+         * @return the name SBW stores this type under, in a save or in an ammo box: {@code RifleAmmo}
+         */
+        public String serializationName() {
+            String name = name().toLowerCase(Locale.ROOT);
+            return Character.toUpperCase(name.charAt(0)) + name.substring(1) + "Ammo";
+        }
     }
 
     private static final Pattern NON_ALPHANUMERIC = Pattern.compile("[^a-z0-9]");
