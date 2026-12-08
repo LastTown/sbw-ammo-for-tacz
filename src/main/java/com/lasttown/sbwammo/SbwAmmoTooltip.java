@@ -22,7 +22,8 @@ public final class SbwAmmoTooltip {
         if (type == null) {
             return;
         }
-        if (event.getEntity() instanceof Player player) {
+        Player player = event.getEntity();
+        if (player != null) {
             event.getToolTip().add(Component.literal("SBW ammo: " + type
                     + ", " + (SbwReserve.peek(player, type) + SbwAmmoItems.count(player, type)) + " rounds")
                     .withStyle(ChatFormatting.AQUA));
