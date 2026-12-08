@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Lets a reload start when the player carries no TACZ ammo item but does have SBW reserve ammo.
+ * Lets a reload start when the player carries no TACZ ammo item but does have SBW ammo.
  */
 @Mixin(targets = "com.tacz.guns.api.item.gun.AbstractGunItem", remap = false)
 public abstract class AbstractGunItemMixin {
@@ -36,7 +36,7 @@ public abstract class AbstractGunItemMixin {
         if (cir.getReturnValue()) {
             return;
         }
-        if (SbwAmmoHooks.reserveAmmo(shooter, gun) > 0) {
+        if (SbwAmmoHooks.availableAmmo(shooter, gun) > 0) {
             cir.setReturnValue(true);
         }
     }

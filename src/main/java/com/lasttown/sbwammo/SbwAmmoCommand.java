@@ -10,7 +10,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.RegisterCommandsEvent;
 
 /**
- * {@code /sbwammo ammo}: says which SBW reserve the held gun uses, to check the mapping in game.
+ * {@code /sbwammo ammo}: says which SBW ammo the held gun uses and what is left, to check the mapping
+ * and the hook in game.
  */
 public final class SbwAmmoCommand {
     private SbwAmmoCommand() {}
@@ -38,6 +39,7 @@ public final class SbwAmmoCommand {
         } else {
             message = Component.literal("SBW Ammo: " + ammoId + " -> " + type
                     + ", reserve " + SbwReserve.peek(player, type)
+                    + ", ammo items " + SbwAmmoItems.count(player, type)
                     + ", magazine " + TaczGuns.currentAmmo(gun) + "/"
                     + TaczGuns.magazineSize(gun, TaczGuns.gunDataOf(gun)));
         }

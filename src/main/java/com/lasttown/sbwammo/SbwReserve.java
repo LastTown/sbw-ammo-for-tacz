@@ -25,8 +25,13 @@ public final class SbwReserve {
     private static boolean failureLogged;
     private static Method getPlayerAmmo;
     private static Method setPlayerAmmo;
+    private static Method addPlayerAmmo;
 
     private SbwReserve() {}
+
+    public static boolean isAvailable() {
+        return available;
+    }
 
     public static void load() {
         try {
@@ -41,6 +46,7 @@ public final class SbwReserve {
             }
             getPlayerAmmo = ammoClass.getMethod("get", Player.class);
             setPlayerAmmo = ammoClass.getMethod("set", Player.class, int.class);
+            addPlayerAmmo = ammoClass.getMethod("add", Player.class, int.class);
             available = !CONSTANTS.isEmpty();
             if (!available) {
                 LOGGER.error("SBW Ammo for TACZ found no Superb Warfare ammo types");
@@ -97,6 +103,41 @@ public final class SbwReserve {
             logFailure(e);
             return 0;
         }
+    }
+
+    /**
+     * Puts rounds back into the reserve, as right-clicking an SBW ammo item does.
+     *
+     * @return false when the reserve is already at its configured limit, so nothing was added
+     */
+    public static boolean give(Player player, SbwType type, int amount) {
+        Object constant = CONSTANTS.get(type);
+        if (!available || constant == null || amount <= 0 || player.level().isClientSide()) {
+            return false;
+        }
+        try {
+            Object accepted = addPlayerAmmo.invoke(constant, player, amount);
+            return !(accepted instanceof Boolean ok) || ok;
+        } catch (ReflectiveOperationException e) {
+            logFailure(e);
+            return false;
+        }
+    }
+
+    /**
+     * @return the SBW type of one of its {@code Ammo} enum constants, or null for anything else
+     */
+    @Nullable
+    public static SbwType typeOf(@Nullable Object ammoConstant) {
+        if (!(ammoConstant instanceof Enum<?> value)) {
+            return null;
+        }
+        for (Map.Entry<SbwType, Object> entry : CONSTANTS.entrySet()) {
+            if (entry.getValue() == ammoConstant) {
+                return entry.getKey();
+            }
+        }
+        return SbwType.byName(value.name());
     }
 
     private static void logFailure(ReflectiveOperationException e) {

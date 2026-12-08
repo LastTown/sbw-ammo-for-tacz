@@ -9,15 +9,15 @@ import net.minecraft.world.item.ItemStack;
 import javax.annotation.Nullable;
 
 /**
- * The decisions the mixins ask for: which SBW reserve a TACZ gun uses, how much is left in it, and
- * how much of it a reload or a shot should spend.
+ * The decisions the mixins ask for: which SBW ammo a TACZ gun uses, how much of it is left, and how much
+ * a reload or a shot should spend.
  */
 public final class SbwAmmoHooks {
     private SbwAmmoHooks() {}
 
     /**
-     * TACZ ammo items are spent first: the reserve is only there for guns that found nothing in the
-     * inventory. Creative players reload and shoot for free, so their reserve stays untouched.
+     * Whether a reload may start on SBW ammo alone. Creative players reload for free, so their ammo stays
+     * untouched, and a full magazine has nothing to reload.
      */
     public static boolean canReloadFromReserve(LivingEntity shooter, ItemStack gun) {
         if (!(shooter instanceof Player player) || player.isCreative()) {
@@ -28,30 +28,45 @@ public final class SbwAmmoHooks {
             return false;
         }
         int magazineSize = TaczGuns.magazineSize(gun, TaczGuns.gunDataOf(gun));
-        // A full magazine has nothing to reload; an unknown size must not block the feature.
+        // An unknown magazine size must not block the feature.
         if (magazineSize > 0 && TaczGuns.currentAmmo(gun) >= magazineSize) {
             return false;
         }
-        return SbwReserve.peek(player, type) > 0;
+        return availableAmmo(player, type) > 0;
     }
 
-    public static int reserveAmmo(LivingEntity shooter, ItemStack gun) {
+    /**
+     * @return the rounds a gun can still take: the reserve plus the SBW ammo items the player carries
+     */
+    public static int availableAmmo(LivingEntity shooter, ItemStack gun) {
         if (!(shooter instanceof Player player)) {
             return 0;
         }
         SbwType type = sbwTypeForGun(gun);
-        return type == null ? 0 : SbwReserve.peek(player, type);
+        return type == null ? 0 : availableAmmo(player, type);
     }
 
     /**
-     * @return how many of the rounds TACZ could not find in the inventory were taken from the reserve
+     * Spends SBW ammo for a gun: the reserve first, then the ammo items the player carries.
+     *
+     * @return how many rounds were actually spent
      */
-    public static int takeFromReserve(LivingEntity shooter, ItemStack gun, int amount) {
+    public static int takeAmmo(LivingEntity shooter, ItemStack gun, int amount) {
         if (amount <= 0 || !(shooter instanceof Player player) || player.isCreative()) {
             return 0;
         }
         SbwType type = sbwTypeForGun(gun);
-        return type == null ? 0 : SbwReserve.take(player, type, amount);
+        if (type == null) {
+            return 0;
+        }
+        int taken = SbwReserve.take(player, type, amount);
+        int remaining = amount - taken;
+        if (remaining > 0) {
+            // Ammo items are only items: move just enough of them into the reserve, then spend it.
+            SbwAmmoItems.convertToReserve(player, type, remaining);
+            taken += SbwReserve.take(player, type, remaining);
+        }
+        return taken;
     }
 
     /**
@@ -61,5 +76,9 @@ public final class SbwAmmoHooks {
     public static SbwType sbwTypeForGun(ItemStack gun) {
         ResourceLocation ammoId = TaczGuns.ammoIdOf(gun);
         return ammoId == null ? null : AmmoMapping.sbwTypeFor(ammoId);
+    }
+
+    private static int availableAmmo(Player player, SbwType type) {
+        return SbwReserve.peek(player, type) + SbwAmmoItems.count(player, type);
     }
 }

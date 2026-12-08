@@ -5,16 +5,18 @@ ammo reserves.
 
 ## What it does
 
-- A reload still spends TACZ's own ammo items first, exactly as without this mod.
-- Whatever TACZ cannot find in the inventory is taken from the player's SBW reserve of the matching type.
-- A reload can start with no TACZ ammo item in the inventory, as long as the reserve has rounds.
-- Guns that read ammo straight from the inventory (`FeedType.INVENTORY` gun packs) spend the reserve per
+- A reload or a shot spends SBW ammo first: the player's reserve, then the SBW ammo items in the
+  inventory (an item is moved into the reserve as it is needed, so nothing is wasted).
+- Set `sbwAmmoFirst = false` in `config/sbwammo-common.toml` and TACZ's own ammo items go first
+  instead, SBW covering only what the inventory cannot provide.
+- A reload can start with no TACZ ammo item in the inventory, as long as SBW ammo is available.
+- Guns that read ammo straight from the inventory (`FeedType.INVENTORY` gun packs) spend SBW ammo per
   shot too.
 - A calibre this mod does not know keeps TACZ's normal ammo: nothing is guessed.
-- Creative players keep free reloads and shots; their reserve is untouched.
+- Creative players keep free reloads and shots; their ammo is untouched.
 
-SBW ammo *items* lying in the inventory are not read by TACZ. Right-click them to move them into the
-reserve, as SBW does.
+SBW ammo items are read straight from the inventory, so a player carrying `superbwarfare:rifle_ammo`
+(or a `*_ammo_box`) can simply shoot. SBW's own reserve is used first when it is not empty.
 
 ## Mapping (TACZ calibre -> SBW type)
 
@@ -37,11 +39,14 @@ and the magazine count (permission level 2).
 
 Four injection points, all in TACZ 1.20.1:
 
-- `AbstractGunItem#canReload` - allow the reload when only the reserve has ammo.
+- `AbstractGunItem#canReload` - allow the reload when only SBW ammo is left.
 - `AbstractGunItem#hasInventoryAmmo` - the same for guns that read the inventory per shot.
-- `ModernKineticGunScriptAPI#consumeAmmoFromPlayer` - top up with reserve rounds what the inventory could
-  not provide (reload finishing and per-shot spending).
+- `ModernKineticGunScriptAPI#consumeAmmoFromPlayer` - spend SBW ammo, before TACZ ammo items or in
+  place of what they could not provide (reload finishing and per-shot spending).
 - `ModernKineticGunScriptAPI#hasAmmoToConsume` - keep a round-by-round reload going.
+
+The mod ships a `pack.mcmeta` too: Forge 1.20.1 logs `failed to load a valid ResourcePackInfo` for every
+mod jar that lacks one.
 
 TACZ and SBW are not published to a maven, so this mod compiles against Forge alone and reaches both
 mods with a little reflection at startup. If either mod's classes are missing or renamed, the log says so
