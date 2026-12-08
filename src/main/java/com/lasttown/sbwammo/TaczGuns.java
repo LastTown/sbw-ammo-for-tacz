@@ -74,7 +74,7 @@ public final class TaczGuns {
                 return null;
             }
             return optional.get();
-        } catch (ReflectiveOperationException e) {
+        } catch (Throwable e) {
             logFailure(e);
             return null;
         }
@@ -91,7 +91,7 @@ public final class TaczGuns {
         }
         try {
             return getGunData.invoke(index);
-        } catch (ReflectiveOperationException e) {
+        } catch (Throwable e) {
             logFailure(e);
             return null;
         }
@@ -109,7 +109,7 @@ public final class TaczGuns {
         try {
             Object type = getGunType.invoke(index);
             return type instanceof String value ? value : null;
-        } catch (ReflectiveOperationException e) {
+        } catch (Throwable e) {
             logFailure(e);
             return null;
         }
@@ -127,7 +127,7 @@ public final class TaczGuns {
         try {
             Object ammoId = getAmmoId.invoke(gunData);
             return ammoId instanceof ResourceLocation id ? id : null;
-        } catch (ReflectiveOperationException e) {
+        } catch (Throwable e) {
             logFailure(e);
             return null;
         }
@@ -143,7 +143,7 @@ public final class TaczGuns {
         try {
             Object size = getAmmoCountWithAttachment.invoke(null, gun, gunData);
             return size instanceof Integer value ? value : 0;
-        } catch (ReflectiveOperationException e) {
+        } catch (Throwable e) {
             logFailure(e);
             return 0;
         }
@@ -168,7 +168,7 @@ public final class TaczGuns {
     private static Class<?> findClass(String name) {
         try {
             return Class.forName(name);
-        } catch (ClassNotFoundException e) {
+        } catch (Throwable e) {
             logFailure(e);
             return null;
         }
@@ -181,7 +181,7 @@ public final class TaczGuns {
         }
         try {
             return owner.getMethod(name, parameters);
-        } catch (NoSuchMethodException e) {
+        } catch (Throwable e) {
             logFailure(e);
             return null;
         }
@@ -191,7 +191,7 @@ public final class TaczGuns {
         return member == null ? "missing" : "ok";
     }
 
-    private static void logFailure(ReflectiveOperationException e) {
+    private static void logFailure(Throwable e) {
         if (!failureLogged) {
             failureLogged = true;
             LOGGER.error("SBW Ammo for TACZ could not reach a TACZ method; check the TACZ version", e);

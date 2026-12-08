@@ -5,12 +5,15 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 import java.lang.reflect.Method;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Superb Warfare's ammo items ({@code superbwarfare:rifle_ammo} and the like), spent straight from the
@@ -23,20 +26,22 @@ import java.lang.reflect.Method;
 public final class SbwAmmoItems {
     private static final Logger LOGGER = LogUtils.getLogger();
 
+    // Methods are resolved on the item's own class one by one, so the receiver always matches.
+    private static final Map<Item, Method> TYPE_METHODS = new HashMap<>();
+    private static final Map<Item, Method> ROUND_METHODS = new HashMap<>();
+
     private static boolean available;
     private static boolean failureLogged;
-    private static Method getType;
-    private static Method getAmmoToAdd;
 
     private SbwAmmoItems() {}
 
     public static void load() {
-        Class<?> supplier = findClass("com.atsuishio.superbwarfare.item.ammo.AmmoSupplierItem");
-        getType = findMethod(supplier, "getType");
-        getAmmoToAdd = findMethod(supplier, "getAmmoToAdd");
-        available = supplier != null && getType != null && getAmmoToAdd != null;
-        LOGGER.info("SBW Ammo for TACZ: Superb Warfare ammo items ready={} (type {}, rounds {})",
-                available, ready(getType), ready(getAmmoToAdd));
+        available = findItemClass() != null;
+        LOGGER.info("SBW Ammo for TACZ: Superb Warfare ammo items ready={}", available);
+        if (!available) {
+            LOGGER.error("SBW Ammo for TACZ could not read Superb Warfare's ammo items "
+                    + "(0.8.x is required)");
+        }
     }
 
     public static boolean isAvailable() {
@@ -102,10 +107,11 @@ public final class SbwAmmoItems {
         if (stack.isEmpty()) {
             return null;
         }
-        if (available) {
+        Method method = TYPE_METHODS.computeIfAbsent(stack.getItem(), item -> findMethod(item, "getType"));
+        if (method != null) {
             try {
-                return SbwReserve.typeOf(getType.invoke(stack.getItem()));
-            } catch (ReflectiveOperationException e) {
+                return SbwReserve.typeOf(method.invoke(stack.getItem()));
+            } catch (Throwable e) {
                 logFailure(e);
             }
         }
@@ -113,13 +119,14 @@ public final class SbwAmmoItems {
     }
 
     private static int roundsPerItem(ItemStack stack) {
-        if (available) {
+        Method method = ROUND_METHODS.computeIfAbsent(stack.getItem(), item -> findMethod(item, "getAmmoToAdd"));
+        if (method != null) {
             try {
-                Object amount = getAmmoToAdd.invoke(stack.getItem());
+                Object amount = method.invoke(stack.getItem());
                 if (amount instanceof Integer value && value > 0) {
                     return value;
                 }
-            } catch (ReflectiveOperationException e) {
+            } catch (Throwable e) {
                 logFailure(e);
             }
         }
@@ -150,33 +157,25 @@ public final class SbwAmmoItems {
     }
 
     @Nullable
-    private static Class<?> findClass(String name) {
+    private static Class<?> findItemClass() {
         try {
-            return Class.forName(name);
-        } catch (ClassNotFoundException e) {
+            return Class.forName("com.atsuishio.superbwarfare.item.ammo.AmmoSupplierItem");
+        } catch (Throwable e) {
             logFailure(e);
             return null;
         }
     }
 
     @Nullable
-    private static Method findMethod(@Nullable Class<?> owner, String name) {
-        if (owner == null) {
-            return null;
-        }
+    private static Method findMethod(Item item, String name) {
         try {
-            return owner.getMethod(name);
-        } catch (NoSuchMethodException e) {
-            logFailure(e);
+            return item.getClass().getMethod(name);
+        } catch (Throwable e) {
             return null;
         }
     }
 
-    private static String ready(@Nullable Object member) {
-        return member == null ? "missing" : "ok";
-    }
-
-    private static void logFailure(ReflectiveOperationException e) {
+    private static void logFailure(Throwable e) {
         if (!failureLogged) {
             failureLogged = true;
             LOGGER.warn("SBW Ammo for TACZ cannot read a Superb Warfare ammo item by type; "

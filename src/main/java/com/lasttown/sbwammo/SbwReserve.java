@@ -14,18 +14,20 @@ import java.util.Map;
  * Reads and spends Superb Warfare's per-player ammo reserve (the {@code superbwarfare:player_variables}
  * capability, exposed as {@code com.atsuishio.superbwarfare.data.gun.Ammo#get/set(Player, int)}).
  * <p>
- * Reached through reflection for the same reason as TACZ (no maven artifact to compile against).
+ * Reached through reflection for the same reason as TACZ (no maven artifact to compile against). Every
+ * method is looked up on the enum constant itself, so the receiver and the declaring class always match,
+ * and any reflective failure is logged instead of crashing the game.
  */
 public final class SbwReserve {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     private static final Map<SbwType, Object> CONSTANTS = new EnumMap<>(SbwType.class);
+    private static final Map<SbwType, Method> GETTERS = new EnumMap<>(SbwType.class);
+    private static final Map<SbwType, Method> SETTERS = new EnumMap<>(SbwType.class);
+    private static final Map<SbwType, Method> ADDERS = new EnumMap<>(SbwType.class);
 
     private static boolean available;
     private static boolean failureLogged;
-    private static Method getPlayerAmmo;
-    private static Method setPlayerAmmo;
-    private static Method addPlayerAmmo;
 
     private SbwReserve() {}
 
@@ -36,45 +38,37 @@ public final class SbwReserve {
     public static void load() {
         try {
             Class<?> ammoClass = Class.forName("com.atsuishio.superbwarfare.data.gun.Ammo");
-            for (Object constant : ammoClass.getEnumConstants()) {
-                if (constant instanceof Enum<?> value) {
-                    SbwType type = SbwType.byName(value.name());
-                    if (type != null) {
-                        CONSTANTS.put(type, constant);
+            Object[] constants = ammoClass.getEnumConstants();
+            if (constants != null) {
+                for (Object constant : constants) {
+                    if (constant instanceof Enum<?> value) {
+                        SbwType type = SbwType.byName(value.name());
+                        if (type != null) {
+                            CONSTANTS.put(type, constant);
+                            // The methods are resolved on the constant's own class: a receiver of another
+                            // class than the declaring one is what Method.invoke refuses.
+                            GETTERS.put(type, findMethod(constant, "get", Player.class));
+                            SETTERS.put(type, findMethod(constant, "set", Player.class, int.class));
+                            ADDERS.put(type, findMethod(constant, "add", Player.class, int.class));
+                        }
                     }
                 }
             }
-            getPlayerAmmo = ammoClass.getMethod("get", Player.class);
-            setPlayerAmmo = ammoClass.getMethod("set", Player.class, int.class);
-            // Resolved on its own: losing add() must not stop get() and set() from working.
-            addPlayerAmmo = findAddMethod(ammoClass);
-            available = !CONSTANTS.isEmpty() && getPlayerAmmo != null && setPlayerAmmo != null;
+            available = !CONSTANTS.isEmpty() && !GETTERS.isEmpty();
+            SbwType sample = CONSTANTS.keySet().stream().findFirst().orElse(SbwType.RIFLE);
             LOGGER.info("SBW Ammo for TACZ: Superb Warfare reserve ready={} (ammo types {}, get {}, set {}, "
                             + "add {})",
-                    available, CONSTANTS.size(), ready(getPlayerAmmo), ready(setPlayerAmmo),
-                    ready(addPlayerAmmo));
+                    available, CONSTANTS.size(), ready(GETTERS.get(sample)),
+                    ready(SETTERS.get(sample)), ready(ADDERS.get(sample)));
             if (!available) {
                 LOGGER.error("SBW Ammo for TACZ could not read Superb Warfare's ammo reserve "
                         + "(0.8.x is required)");
             }
-        } catch (ReflectiveOperationException e) {
+        } catch (Throwable e) {
             available = false;
             LOGGER.error("SBW Ammo for TACZ could not read Superb Warfare's ammo reserve "
                     + "(0.8.x is required)", e);
         }
-    }
-
-    @Nullable
-    private static Method findAddMethod(Class<?> ammoClass) {
-        try {
-            return ammoClass.getMethod("add", Player.class, int.class);
-        } catch (NoSuchMethodException e) {
-            return null;
-        }
-    }
-
-    private static String ready(@Nullable Object member) {
-        return member == null ? "missing" : "ok";
     }
 
     /**
@@ -82,13 +76,14 @@ public final class SbwReserve {
      */
     public static int peek(Player player, SbwType type) {
         Object constant = CONSTANTS.get(type);
-        if (!available || constant == null) {
+        Method getter = GETTERS.get(type);
+        if (!available || constant == null || getter == null) {
             return 0;
         }
         try {
-            Object count = getPlayerAmmo.invoke(constant, player);
+            Object count = getter.invoke(constant, player);
             return count instanceof Integer value ? Math.max(value, 0) : 0;
-        } catch (ReflectiveOperationException e) {
+        } catch (Throwable e) {
             logFailure(e);
             return 0;
         }
@@ -104,7 +99,8 @@ public final class SbwReserve {
             return 0;
         }
         Object constant = CONSTANTS.get(type);
-        if (!available || constant == null) {
+        Method setter = SETTERS.get(type);
+        if (!available || constant == null || setter == null) {
             return 0;
         }
         int current = peek(player, type);
@@ -113,13 +109,13 @@ public final class SbwReserve {
             return 0;
         }
         try {
-            Object accepted = setPlayerAmmo.invoke(constant, player, current - taken);
-            // set() refuses a count above the configured limit and returns false
+            Object accepted = setter.invoke(constant, player, current - taken);
+            // set() refuses a count above the configured limit and returns false.
             if (accepted instanceof Boolean ok && !ok) {
                 return 0;
             }
             return taken;
-        } catch (ReflectiveOperationException e) {
+        } catch (Throwable e) {
             logFailure(e);
             return 0;
         }
@@ -132,14 +128,15 @@ public final class SbwReserve {
      */
     public static boolean give(Player player, SbwType type, int amount) {
         Object constant = CONSTANTS.get(type);
-        if (!available || constant == null || addPlayerAmmo == null || amount <= 0
+        Method adder = ADDERS.get(type);
+        if (!available || constant == null || adder == null || amount <= 0
                 || player.level().isClientSide()) {
             return false;
         }
         try {
-            Object accepted = addPlayerAmmo.invoke(constant, player, amount);
+            Object accepted = adder.invoke(constant, player, amount);
             return !(accepted instanceof Boolean ok) || ok;
-        } catch (ReflectiveOperationException e) {
+        } catch (Throwable e) {
             logFailure(e);
             return false;
         }
@@ -161,7 +158,20 @@ public final class SbwReserve {
         return SbwType.byName(value.name());
     }
 
-    private static void logFailure(ReflectiveOperationException e) {
+    @Nullable
+    private static Method findMethod(Object receiver, String name, Class<?>... parameters) {
+        try {
+            return receiver.getClass().getMethod(name, parameters);
+        } catch (NoSuchMethodException e) {
+            return null;
+        }
+    }
+
+    private static String ready(@Nullable Object member) {
+        return member == null ? "missing" : "ok";
+    }
+
+    private static void logFailure(Throwable e) {
         if (!failureLogged) {
             failureLogged = true;
             LOGGER.error("SBW Ammo for TACZ failed to use Superb Warfare's ammo reserve", e);
